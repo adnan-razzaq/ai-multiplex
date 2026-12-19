@@ -4,7 +4,7 @@ import { useOnboardingSurface, useDismissOnboarding, useWelcomeSurface, useWelco
 import { isRoutineSession, isIssueWorkSession } from '@/lib/conversation-list';
 
 import {
-  BookOpen, Bot, CircleDot, CalendarClock, FileText, Globe, Inbox, MessageSquare, Sparkles, Waypoints,
+  BookOpen, Bot, ChevronDown, CircleDot, CalendarClock, FileText, Globe, Inbox, MessageSquare, Sparkles, Waypoints,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { UnreadBadge } from '@/components/ui/unread-badge';
@@ -23,7 +23,7 @@ import { countFiles } from '@/components/files/file-utils';
 import { latestUnreadIssueId, unreadIssueCounts } from '@/lib/signals';
 import { useT } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { KeyboardEvent } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useLayout, type ViewMode } from './layout-context';
 
 interface NavItem {
@@ -55,7 +55,9 @@ export function NavMain({ onNavigate }: { onNavigate?: () => void }) {
     onNavigate?.();
   };
 
+  const [showMoreTools, setShowMoreTools] = useState(false);
   const hasAgents = agents.filter((a) => isRecentAgent(a) && !a.builtin).length > 0;
+  const primaryModes = new Set<ViewMode>(['threads', 'issues', 'files', 'knowledge']);
   const items: NavItem[] = [
     {
           mode: 'threads',
@@ -73,14 +75,13 @@ export function NavMain({ onNavigate }: { onNavigate?: () => void }) {
     ...(hasAgents
       ? ([
           { mode: 'files', label: t('views.files'), icon: <FileText /> },
+          { mode: 'knowledge', label: t('views.knowledge'), icon: <BookOpen /> },
           { mode: 'browser', label: t('views.browser'), icon: <Globe /> },
           {
             mode: 'routines',
             label: t('views.routines'),
             icon: <CalendarClock />,
           },
-          { mode: 'knowledge', label: t('views.knowledge'), icon: <BookOpen /> },
-
           {
             mode: 'inbox',
             label: t('views.inbox'),
@@ -99,6 +100,11 @@ export function NavMain({ onNavigate }: { onNavigate?: () => void }) {
       : []),
   ];
 
+  const visibleItems = items
+    .filter((item) => item.mode !== 'agents' || workspace?.settings?.services_enabled === true)
+    .filter((item) => showMoreTools || primaryModes.has(item.mode) || viewMode === item.mode);
+  const hasHiddenTools = items.some((item) => !primaryModes.has(item.mode));
+
   return (
     <SidebarGroup>
       <SidebarGroupLabel>{t('nav.collaboration')}</SidebarGroupLabel>
@@ -112,7 +118,7 @@ export function NavMain({ onNavigate }: { onNavigate?: () => void }) {
               <Sparkles /><span>{t('nav.welcome')}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>}
-          {items.filter((item) => item.mode !== 'agents' || workspace?.settings?.services_enabled === true).map((item) => (
+          {visibleItems.map((item) => (
             <SidebarMenuItem key={item.mode}>
               <SidebarMenuButton
                 tooltip={item.label}
@@ -150,6 +156,18 @@ export function NavMain({ onNavigate }: { onNavigate?: () => void }) {
               )}
             </SidebarMenuItem>
           ))}
+          {hasHiddenTools && (
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip={showMoreTools ? 'Less tools' : 'More tools'}
+                onClick={() => setShowMoreTools((v) => !v)}
+                className="text-muted-foreground"
+              >
+                <ChevronDown className={cn('transition-transform', showMoreTools && 'rotate-180')} />
+                <span>{showMoreTools ? 'Less tools' : 'More tools'}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )}
         </SidebarMenu>
       </SidebarGroupContent>
     </SidebarGroup>

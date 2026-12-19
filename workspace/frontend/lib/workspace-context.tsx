@@ -2017,7 +2017,7 @@ export function WorkspaceProvider({
   // wake-ups. On unless the server reports it off (settings.realtime_stream
   // === false: no Redis, or LIVE_STREAM_ENABLED=false). While it is live the
   // discovery tick becomes a slow safety refresh; otherwise polling continues.
-  const realtimeEnabled = workspace?.settings?.realtime_stream !== false;
+  const realtimeEnabled = workspace?.settings?.realtime_stream === true;
   const [liveStream, setLiveStream] = useState<LiveStream | null>(null);
   const [liveState, setLiveState] = useState<LiveState>('stopped');
   const liveActiveRef = React.useRef(false);

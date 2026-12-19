@@ -4,7 +4,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { desktopHost } from './desktop-host';
 import { workspaceApi } from './api';
 import {
-  clearWorkspaceSession, loadWorkspaceSession, renewWorkspaceSession, sessionNeedsRenewal, type WorkspaceSession,
+  clearWorkspaceSession, loadWorkspaceSession, renewWorkspaceSession, saveWorkspaceSession, sessionNeedsRenewal, type WorkspaceSession,
 } from './workspace-session';
 
 /** How often a page on a workspace session checks whether to renew it. */
@@ -62,13 +62,9 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
 
   useEffect(() => {
     const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
-    const isDomain = OPENAGENTS_HOSTNAMES.includes(hostname);
+    const isSelfHosted = process.env.NEXT_PUBLIC_SELF_HOSTED === 'true';
+    const isDomain = !isSelfHosted && OPENAGENTS_HOSTNAMES.includes(hostname);
     setIsOpenAgentsDomain(isDomain);
-
-    if (!isDomain) {
-      setLoading(false);
-      return;
-    }
 
     // A workspace-issued session (the Google-free path, see lib/workspace-session)
     // is authoritative on its own: restore it immediately, without waiting on
@@ -82,6 +78,11 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
       });
       setIdToken(stored.token);
       setSession(stored);
+      setLoading(false);
+      return;
+    }
+
+    if (!isDomain) {
       setLoading(false);
       return;
     }
@@ -245,6 +246,7 @@ export function OpenAgentsAuthProvider({ children }: { children: React.ReactNode
   }, []);
 
   const adoptWorkspaceSession = useCallback((session: WorkspaceSession) => {
+    saveWorkspaceSession(session);
     setUser({
       email: session.email,
       displayName: session.displayName || session.email,

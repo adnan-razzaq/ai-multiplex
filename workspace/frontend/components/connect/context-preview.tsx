@@ -8,7 +8,7 @@ export function ContextPreview() {
     <div className={styles.productPreviewLabel}><span>{t("workspaceLabel")}</span><span>{t("illustration")}</span></div>
     <div className={styles.contextWorkspace} role="img" aria-label={t("workspaceAlt")}>
       <div className={styles.productSidebar} aria-hidden="true">
-        <div className={styles.productBrand}><img src="/logo-icon.png" width="19" height="19" alt=""/>{t("acme")}</div>
+        <div className={styles.productBrand}><img src="/amp-logo.svg" width="19" height="19" alt=""/>{t("acme")}</div>
         <span className={styles.productManage}><Plus size={12}/>{t("manageAgents")}</span>
         <small>{t("collaboration")}</small>
         <span><MessageSquare size={14}/>{t("threads")}</span>

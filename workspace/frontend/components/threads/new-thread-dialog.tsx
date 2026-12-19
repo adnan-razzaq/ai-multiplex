@@ -72,7 +72,7 @@ export function NewThreadDialog({ open, onOpenChange, agents, sessions, teammate
   const [title, setTitle] = useState('');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canCreate = !creating && (selected.size > 0 || selectedPeople.size > 0);
+  const canCreate = !creating && (selected.size > 0 || selectedPeople.size > 0 || title.trim().length > 0);
 
   const isAllSelected = bulkNames.length > 0 && bulkNames.every((n) => selected.has(n));
   const candidates: ParticipantOption[] = [

@@ -65,7 +65,7 @@ function previewKind(info: PublicShareInfo): Body['kind'] {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 text-center">
-      <Image src="/logo-icon.png" alt="OpenAgents" width={40} height={40} />
+      <Image src="/amp-logo.svg" alt="AI Multiplex" width={40} height={40} />
       {children}
     </div>
   );
@@ -147,7 +147,7 @@ export default function SharedArtifactPage({ params }: { params: Promise<{ token
       <Shell>
         <h1 className="text-xl font-semibold">{t('sharedFile.title')}</h1>
         <p className="max-w-md text-sm text-muted-foreground">{error}</p>
-        <a href="https://openagents.org" className="text-sm text-primary hover:underline">{t('shared.goToOpenAgents')}</a>
+        <a href="/" className="text-sm text-primary hover:underline">{t('shared.goToOpenAgents')}</a>
       </Shell>
     );
   }
@@ -159,7 +159,7 @@ export default function SharedArtifactPage({ params }: { params: Promise<{ token
   return (
     <div className="flex h-screen flex-col bg-background">
       <header className="flex shrink-0 items-center gap-3 border-b px-4 py-3 sm:px-6">
-        <Image src="/logo-icon.png" alt="OpenAgents" width={24} height={24} />
+        <Image src="/amp-logo.svg" alt="AI Multiplex" width={24} height={24} />
         <div className="min-w-0 flex-1 text-left">
           <h1 className="truncate text-sm font-semibold" title={info.title}>{info.title}</h1>
           <p className="truncate text-xs text-muted-foreground">

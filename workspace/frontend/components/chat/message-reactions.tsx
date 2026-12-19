@@ -16,6 +16,10 @@ import type { WorkspaceMessage, MessageReaction as Reaction } from '@/lib/types'
 const emojis = ['👍','❤️','😂','🎉','👀','✅','🙏','🚀'];
 const Context = createContext<{ rows: Record<string,Reaction[]>; update: (id:string,emoji:string,active:boolean)=>Promise<void>; enabled:boolean } | null>(null);
 
+export function useMessageReactions() {
+  return useContext(Context);
+}
+
 export function MessageReactionsProvider({ messages, children }: { messages: WorkspaceMessage[]; children: ReactNode }) {
   const { workspace } = useWorkspace();
   const me = useMe(workspace?.workspaceId);

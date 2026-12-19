@@ -10,7 +10,8 @@ export function useMyAcentaAgent(agentName: string | undefined) {
   const { workspace, currentUser } = useWorkspace();
   const workspaceId = workspace?.workspaceId;
   const userId = currentUser?.isAuthenticated ? currentUser.id : undefined;
-  const key = workspaceId && userId && agentName && /^acenta-[a-f0-9]{8}$/i.test(agentName)
+  const isSelfHosted = process.env.NEXT_PUBLIC_SELF_HOSTED === 'true';
+  const key = !isSelfHosted && workspaceId && userId && agentName && /^acenta-[a-f0-9]{8}$/i.test(agentName)
     ? `${workspaceId}:${userId}:${agentName}` : null;
   const [result, setResult] = useState<{ key: string; agent: AcentaAgent | null } | null>(null);
   useEffect(() => {

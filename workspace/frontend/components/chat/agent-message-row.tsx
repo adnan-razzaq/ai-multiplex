@@ -73,8 +73,11 @@ export function AgentMessageRow({ message, agents, agent, agentNames, agentLabel
           {timestamp && <span className="font-normal">{timestamp}</span>}
           <ReplyUsage usage={message.metadata?.usage} />
         </MessageHeader>
-        <Bubble variant="ghost" className="w-full">
-          <BubbleContent className="w-full overflow-visible">
+        <Bubble
+          variant="ghost"
+          className="w-fit max-w-[85%] rounded-2xl rounded-tl-sm border border-slate-200/90 bg-slate-50/90 px-3.5 py-2.5 shadow-2xs dark:border-slate-800 dark:bg-slate-900/70"
+        >
+          <BubbleContent className="w-full overflow-visible [&_.markdown-content>*:last-child]:mb-0">
             {approval ? (
               <ApprovalCard approval={approval} />
             ) : handoff ? (

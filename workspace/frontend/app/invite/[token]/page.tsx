@@ -4,7 +4,9 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogIn, Mail, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/reui/button';
-import { getInvitePeek, acceptInvite, inviteLandingPath, type InvitePeek } from '@/lib/invite-api';
+import { Input } from '@/components/ui/input';
+import { getInvitePeek, acceptInvite, acceptInviteSelfHosted, inviteLandingPath, type InvitePeek } from '@/lib/invite-api';
+import { setWorkspaceCookie } from '@/lib/workspace-cookie';
 import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { goToCentralLogin, goToCentralLogout } from '@/lib/auth-redirects';
 import { useT } from '@/lib/i18n';
@@ -20,12 +22,14 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const { token } = use(params);
   const router = useRouter();
   const t = useT();
-  const { user, idToken, loading: authLoading, signOut } = useOpenAgentsAuth();
+  const { user, idToken, loading: authLoading, isOpenAgentsDomain, signOut, adoptWorkspaceSession } = useOpenAgentsAuth();
 
   const [peek, setPeek] = useState<InvitePeek | null>(null);
   const [peekError, setPeekError] = useState(false);
   const [joining, setJoining] = useState(false);
   const [acceptError, setAcceptError] = useState<string | null>(null);
+  const [guestName, setGuestName] = useState('');
+  const [guestEmail, setGuestEmail] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -67,8 +71,7 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const card = (children: React.ReactNode) => (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <div className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-8 text-center shadow-sm">
-        <img src="/logo-icon.png" alt="OpenAgents" className="mx-auto size-12 dark:hidden" />
-        <img src="/logo-white.png" alt="OpenAgents" className="mx-auto hidden size-12 dark:block" />
+        <img src="/amp-logo.svg" alt="AI Multiplex" className="mx-auto size-12" />
         {children}
       </div>
     </div>
@@ -151,6 +154,46 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           </p>
           {acceptError && <p className="text-xs text-destructive">{acceptError}</p>}
         </div>
+      ) : !isOpenAgentsDomain ? (
+        <form
+          className="space-y-3 text-left"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!guestEmail.trim() || joining) return;
+            setJoining(true);
+            setAcceptError(null);
+            try {
+              const result = await acceptInviteSelfHosted(token, guestName, guestEmail);
+              if (result.session) {
+                adoptWorkspaceSession(result.session);
+              }
+              router.replace(inviteLandingPath(result));
+            } catch (err) {
+              setAcceptError(err instanceof Error ? err.message : t('invitePage.acceptFailed'));
+              setJoining(false);
+            }
+          }}
+        >
+          <Input
+            placeholder="Your name (e.g. Alex)"
+            value={guestName}
+            onChange={(e) => setGuestName(e.target.value)}
+            disabled={joining}
+          />
+          <Input
+            type="email"
+            required
+            placeholder="Your email (e.g. alex@team.local)"
+            value={guestEmail}
+            onChange={(e) => setGuestEmail(e.target.value)}
+            disabled={joining}
+          />
+          {acceptError && <p className="text-xs text-destructive">{acceptError}</p>}
+          <Button type="submit" className="w-full" disabled={joining || !guestEmail.trim()}>
+            {joining ? <Spinner aria-hidden="true" className="size-4" /> : <UserPlus className="size-4" />}
+            {t('invitePage.join', { workspace: peek.workspaceName })}
+          </Button>
+        </form>
       ) : (
         <div className="space-y-3">
           {/* goToCentralLogin round-trips back to this invite URL. */}

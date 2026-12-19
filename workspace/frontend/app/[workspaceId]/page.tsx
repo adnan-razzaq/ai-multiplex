@@ -24,17 +24,12 @@ function WorkspaceLoadingSplash() {
     <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-background">
       <div className="flex flex-col items-center gap-5">
         <img
-          src="/logo-icon.png"
-          alt="OpenAgents"
-          className="size-16 animate-[pulse_2s_ease-in-out_infinite] dark:hidden"
-        />
-        <img
-          src="/logo-white.png"
-          alt="OpenAgents"
-          className="size-16 animate-[pulse_2s_ease-in-out_infinite] hidden dark:block"
+          src="/amp-logo.svg"
+          alt="AI Multiplex"
+          className="size-16 animate-[pulse_2s_ease-in-out_infinite]"
         />
         <div className="text-center">
-          <h1 className="text-xl font-semibold tracking-tight">OpenAgents</h1>
+          <h1 className="text-xl font-semibold tracking-tight">AI Multiplex</h1>
           <p className="text-sm text-muted-foreground mt-0.5">{t('workspaceGate.workspace')}</p>
         </div>
       </div>
@@ -179,6 +174,7 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
   const [cookieResolved, setCookieResolved] = useState(false);
   const [rejected, setRejected] = useState(false);
   const { user, idToken, loading: authLoading, isOpenAgentsDomain, signIn } = useOpenAgentsAuth();
+  const [matchingSessionToken, setMatchingSessionToken] = useState<string | null>(null);
 
   // Saved tokens are scoped to this workspace and never replace hosted identity.
   const token = urlToken || (!isOpenAgentsDomain && saved?.slug === workspaceId ? saved.token : null);
@@ -187,6 +183,10 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
     setSaved(readWorkspaceCookie(workspaceId));
     setCookieResolved(true);
     setRejected(false);
+    import('@/lib/workspace-session').then(({ loadWorkspaceSession }) => {
+      const s = loadWorkspaceSession();
+      setMatchingSessionToken(s && s.workspaceSlug === workspaceId ? s.token : null);
+    });
   }, [workspaceId, urlToken]);
 
   // Self-hosted: a revoked or expired token must not keep `/` redirecting
@@ -208,12 +208,12 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
   // "Add this workspace to my account": a signed-in user who opened a shared
   // ?token= link is persisted as a member so it shows on their Membership Home.
   useEffect(() => {
-    if (token && idToken) {
+    if (isOpenAgentsDomain && token && idToken) {
       import('@/lib/account-api').then(({ joinWorkspaceSelf }) =>
         joinWorkspaceSelf(workspaceId, idToken, token),
       );
     }
-  }, [workspaceId, token, idToken]);
+  }, [isOpenAgentsDomain, workspaceId, token, idToken]);
 
   useEffect(() => {
     if (!authLoading && isOpenAgentsDomain && (!user || !idToken)) redirectToLogin();
@@ -226,8 +226,9 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
 
   // Has workspace token in URL — use it directly
   if (token) {
+    const scopedBearer = isOpenAgentsDomain ? (idToken || undefined) : (matchingSessionToken || undefined);
     return (
-      <WorkspaceProvider workspaceId={workspaceId} token={token} bearerToken={idToken || undefined}>
+      <WorkspaceProvider workspaceId={workspaceId} token={token} bearerToken={scopedBearer}>
         {!isOpenAgentsDomain && <RejectedTokenWatcher onRejected={handleRejected} />}
         <IdentityGate>
           <LayoutProvider>
@@ -269,6 +270,10 @@ function WorkspaceContent({ workspaceId }: { workspaceId: string }) {
         </EmptyContent>
       </Empty>
     );
+  }
+
+  if (user && idToken) {
+    return <BearerWorkspace workspaceId={workspaceId} idToken={idToken} />;
   }
 
   return <WorkspaceAccessGate onOpened={handleOpened} />;

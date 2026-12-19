@@ -15,7 +15,8 @@ export function useAcentaSidebarAgents(roster: WorkspaceAgent[]) {
   const { workspace, currentUser } = useWorkspace();
   const workspaceId = workspace?.workspaceId;
   const owner = currentUser.isAuthenticated ? currentUser.id : undefined;
-  const key = workspaceId && owner ? `${workspaceId}:${owner}` : null;
+  const isSelfHosted = process.env.NEXT_PUBLIC_SELF_HOSTED === 'true';
+  const key = !isSelfHosted && workspaceId && owner ? `${workspaceId}:${owner}` : null;
   const [snapshot, setSnapshot] = useState<{ key: string; agents: AcentaAgent[] } | null>(null);
   useEffect(() => {
     if (!key) return;

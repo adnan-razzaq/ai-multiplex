@@ -4,7 +4,7 @@ import { ConnectAgentButton } from './connect-agent-button';
 import * as React from 'react';
 import Image from 'next/image';
 import {
-BookOpen,Bot,CircleDot,CalendarClock,FileText,Globe,
+BookOpen,Bot,ChevronDown,CircleDot,CalendarClock,FileText,Globe,
 Inbox,Mail,MessageSquare,Sparkles,Waypoints
 } from 'lucide-react';
 import {
@@ -119,11 +119,19 @@ export function NavRail() {
   const connectLabel = hasConnectedAgents ? t('nav.manageAgents') : t('nav.connectAgent');
   const workspaceLabel = workspace?.name || t('nav.workspaceFallback');
 
+  const [showMoreTools, setShowMoreTools] = React.useState(false);
+  const primaryModes = new Set(['threads', 'issues', 'files', 'knowledge', 'inbox']);
   const showLabels = isRailExpanded;
   // Expanded, Inbox is the envelope beside Manage Agents (shadcn dashboard-01's
   // Quick Create row); collapsed there is no room beside it, so it stays a
   // regular rail item.
-  const navItems = showLabels ? items.filter((item) => item.mode !== 'inbox') : items;
+  const baseNavItems = showLabels ? items.filter((item) => item.mode !== 'inbox') : items;
+  const navItems = baseNavItems
+    .filter((item) => item.mode !== 'agents' || workspace?.settings?.services_enabled === true)
+    .filter((item) => showMoreTools || primaryModes.has(item.mode) || railViewMode === item.mode);
+  const hasHiddenTools = baseNavItems.some(
+    (item) => (item.mode !== 'agents' || workspace?.settings?.services_enabled === true) && !primaryModes.has(item.mode),
+  );
   const inboxActive = !onboarding && railViewMode === 'inbox';
 
   return (
@@ -152,18 +160,11 @@ export function NavRail() {
             title={workspaceLabel}
           >
             <Image
-              src="/logo-black.png"
-              alt=""
+              src="/amp-logo.svg"
+              alt="AI Multiplex"
               width={20}
               height={20}
-              className="size-full object-contain dark:hidden"
-            />
-            <Image
-              src="/logo-white.png"
-              alt=""
-              width={20}
-              height={20}
-              className="hidden size-full object-contain dark:block"
+              className="size-full object-contain"
             />
           </span>
 
@@ -277,6 +278,19 @@ export function NavRail() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              {hasHiddenTools && (
+                <SidebarMenuItem>
+                  <SidebarMenuButton
+                    className={cn(!showLabels && 'justify-center!', 'text-muted-foreground')}
+                    aria-label={showMoreTools ? 'Less tools' : 'More tools'}
+                    tooltip={{ children: showMoreTools ? 'Less tools' : 'More tools', hidden: showLabels }}
+                    onClick={() => setShowMoreTools((v) => !v)}
+                  >
+                    <ChevronDown className={cn('transition-transform', showMoreTools && 'rotate-180')} />
+                    {showLabels && <span className="truncate">{showMoreTools ? 'Less tools' : 'More tools'}</span>}
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              )}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

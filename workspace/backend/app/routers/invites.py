@@ -11,12 +11,16 @@ Invites are created/managed by owners/admins in app/routers/workspaces.py.
 """
 
 import logging
+import os
 from datetime import datetime, timezone
+from typing import Optional
 
-from fastapi import APIRouter, Depends, Header
-from sqlalchemy import select
+from fastapi import APIRouter, Body, Depends, Header
+from pydantic import BaseModel
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import config
 from app.access import ROLE_RANK, resolve_current_user
 from app.database import get_db
 from app.models import (
@@ -24,6 +28,7 @@ from app.models import (
     KanbanTask,
     User,
     Workspace,
+    WorkspaceCollaborator,
     WorkspaceInvite,
     WorkspaceMember,
     WorkspaceMembership,
@@ -191,19 +196,19 @@ def get_invite(token: str, db: Session = Depends(get_db)):
     })
 
 
+class InviteAcceptSelfHostedRequest(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+
+
 @router.post("/{token}/accept")
 def accept_invite(
     token: str,
+    body: Optional[InviteAcceptSelfHostedRequest] = Body(default=None),
     db: Session = Depends(get_db),
     authorization: str = Header(None),
 ):
-    """Join the invite's workspace as the signed-in user.
-
-    Email-bound invites require the signed-in email to match and are consumed
-    on first accept; open links stay valid until expiry/revocation. An
-    existing higher role is never downgraded. Returns the workspace slug so
-    the frontend can land the new member in the workspace (bearer access —
-    no token in the URL)."""
+    """Join the invite's workspace as the signed-in user (or via name/email in self-hosted workspace_token mode)."""
     invite, workspace = _load(db, token)
     if invite is None or workspace is None or workspace.status == "deleted":
         return json_response(ResponseCode.NOT_FOUND, "Invite not found")
@@ -213,8 +218,42 @@ def accept_invite(
         return json_response(ResponseCode.BAD_REQUEST, f"This invite is {status}")
 
     user = resolve_current_user(db, authorization)
+    self_hosted_join = False
     if user is None:
-        return json_response(ResponseCode.UNAUTHORIZED, "Sign in to accept this invite")
+        if os.getenv("ALLOW_SELF_HOSTED_TEAM") != "true" or os.getenv("AUTH_MODE", "workspace_token") != "workspace_token":
+            return json_response(ResponseCode.UNAUTHORIZED, "Sign in to accept this invite")
+        raw_email = ((body.email if body else None) or invite.email or "").strip().lower()
+        if not raw_email or "@" not in raw_email:
+            return json_response(ResponseCode.BAD_REQUEST, "Enter a valid email to join this workspace")
+        if invite.email and raw_email != invite.email:
+            return json_response(
+                ResponseCode.FORBIDDEN,
+                "This invite was issued for a different email address",
+            )
+        display_name = ((body.name if body else None) or "").strip() or raw_email.partition("@")[0]
+        user = db.execute(
+            select(User).where(func.lower(User.email) == raw_email)
+        ).scalar_one_or_none()
+        if user is None:
+            user = User(email=raw_email, display_name=display_name)
+            db.add(user)
+            db.flush()
+        elif display_name and not user.display_name:
+            user.display_name = display_name
+        existing_collab = db.execute(
+            select(WorkspaceCollaborator).where(
+                WorkspaceCollaborator.workspace_id == workspace.id,
+                func.lower(WorkspaceCollaborator.email) == raw_email,
+            )
+        ).scalar_one_or_none()
+        if existing_collab is None:
+            db.add(WorkspaceCollaborator(
+                workspace_id=workspace.id,
+                email=raw_email,
+                display_name=display_name,
+                role=invite.role,
+            ))
+        self_hosted_join = True
 
     if invite.email and user.email != invite.email:
         return json_response(
@@ -250,6 +289,22 @@ def accept_invite(
         invite.id, user.email, workspace.slug, membership.role,
         invite.target_kind, invite.target_id,
     )
+    session_payload = None
+    if self_hosted_join:
+        from app.firebase_auth import mint_workspace_session, workspace_session_enabled
+        if workspace_session_enabled():
+            sess_tok, sess_exp = mint_workspace_session({
+                "email": user.email,
+                "name": user.display_name or user.email.partition("@")[0],
+                "uid": f"local:{user.id}",
+            })
+            session_payload = {
+                "token": sess_tok,
+                "expiresAt": sess_exp,
+                "email": user.email,
+                "displayName": user.display_name or user.email.partition("@")[0],
+            }
+
     return success_response({
         "workspaceId": workspace.id,
         "slug": workspace.slug,
@@ -258,4 +313,5 @@ def accept_invite(
         "target_kind": invite.target_kind,
         "target_id": invite.target_id,
         "redirect": redirect,
+        **({"session": session_payload} if session_payload else {}),
     })

@@ -36,6 +36,7 @@ export interface InviteAcceptResult {
   /** `"#?thread=<channel>"` | `"#?agent=<name>"` | null — appended to the
    * workspace URL after accepting so the invitee lands on the shared thing. */
   redirect?: string | null;
+  session?: { token: string; expiresAt: number; email: string; displayName: string } | null;
 }
 
 // ── v1.1 M2 ──
@@ -76,6 +77,23 @@ export async function acceptInvite(token: string, idToken: string): Promise<Invi
     throw new Error(body?.message || `API error (${res.status})`);
   }
   return normaliseTargetFields((await res.json()).data as InviteAcceptResult);
+}
+
+export async function acceptInviteSelfHosted(
+  token: string,
+  name: string,
+  email: string,
+): Promise<InviteAcceptResult> {
+  const res = await fetch(`${API_URL}/v1/invites/${encodeURIComponent(token)}/accept`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: name.trim(), email: email.trim() }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || (body && body.code !== 0)) {
+    throw new Error(body?.message || `API error (${res.status})`);
+  }
+  return normaliseTargetFields(body.data as InviteAcceptResult);
 }
 
 /** Where to send the invitee after accepting. The redirect is a hash the

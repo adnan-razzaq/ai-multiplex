@@ -1,7 +1,9 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { ChevronLeft, Cpu, Globe, Lock, PanelRight, Pencil, Share2, Square } from 'lucide-react';
+import { Bot, Check, ChevronLeft, Cpu, Globe, Lock, PanelRight, Pencil, Share2, Square, UserPlus } from 'lucide-react';
+import { toast } from 'sonner';
+import { getApiBaseUrl } from '@/lib/api-base';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +11,7 @@ import { Toggle } from '@/components/ui/toggle';
 import { DetailHeader } from '@/components/layout/app-header';
 import { useLayout } from '@/components/layout/layout-context';
 import { useWorkspace } from '@/lib/workspace-context';
+import { useOpenAgentsAuth } from '@/lib/openagents-auth-context';
 import { agentLabel } from '@/lib/helpers';
 import { useT } from '@/lib/i18n';
 import type { RoutineItem, WorkspaceSession } from '@/lib/types';
@@ -41,8 +44,42 @@ export function ChatViewHeader({ sessionId, session, dm, onOpenProfile, canShare
   onEditRoutine: (routine: RoutineItem) => void;
 }) {
   const t = useT();
-  const { agents, activeSessionIds, stoppingSessionIds, stopAllAgents, setSessionOrchestration } = useWorkspace();
-  const { isMobile, openMobileList, splitBrowser, setSplitBrowser, showBrowserPreview, setShowBrowserPreview } = useLayout();
+  const { workspace, token, agents, activeSessionIds, stoppingSessionIds, stopAllAgents, setSessionOrchestration } = useWorkspace();
+  const { idToken, isOpenAgentsDomain } = useOpenAgentsAuth();
+  const { isMobile, openMobileList, openView, splitBrowser, setSplitBrowser, showBrowserPreview, setShowBrowserPreview } = useLayout();
+  const [inviting, setInviting] = useState(false);
+  const [invited, setInvited] = useState(false);
+
+  async function handleCopyInvite() {
+    if (inviting) return;
+    const targetWorkspace = workspace?.slug || workspace?.workspaceId;
+    if (!targetWorkspace) return;
+    setInviting(true);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) headers['X-Workspace-Token'] = token;
+      if (idToken && (isOpenAgentsDomain || !token)) headers['Authorization'] = `Bearer ${idToken}`;
+      const res = await fetch(`${getApiBaseUrl()}/v1/workspaces/${encodeURIComponent(targetWorkspace)}/invites`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ role: 'member' }),
+      });
+      const json = await res.json();
+      if (!res.ok || json.code !== 0 || !json.data?.url) {
+        throw new Error(json.message || 'Could not create invite link');
+      }
+      const inviteToken = String(json.data.url).split('/invite/').pop();
+      const localUrl = `${window.location.origin}/invite/${inviteToken}`;
+      await navigator.clipboard?.writeText(localUrl).catch(() => undefined);
+      setInvited(true);
+      toast.success('Invite link copied!', { description: localUrl });
+      setTimeout(() => setInvited(false), 3000);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create invite link');
+    } finally {
+      setInviting(false);
+    }
+  }
   const { isDM } = dm;
   const channel = !isDM && threadPrivacyApplies(sessionId) && session;
   const participants = session?.participants || [];
@@ -90,6 +127,27 @@ export function ChatViewHeader({ sessionId, session, dm, onOpenProfile, canShare
           {stopping ? t('chat.stopping') : sessionAgents.length > 1 ? t('chat.stopAll') : t('chat.stop')}
         </Button>
       )}
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleCopyInvite}
+        disabled={inviting}
+        className="gap-1.5 border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+      >
+        {invited ? <Check className="size-3.5" /> : <UserPlus className="size-3.5" />}
+        <span className="hidden sm:inline">{invited ? 'Copied' : inviting ? 'Inviting…' : 'Invite'}</span>
+      </Button>
+
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => openView('connect')}
+        className="gap-1.5"
+      >
+        <Bot className="size-3.5" />
+        <span className="hidden md:inline">Connect Agent</span>
+      </Button>
 
       {channel && <AddThreadParticipants key={`add-participants:${sessionId}`} channelName={sessionId} />}
 

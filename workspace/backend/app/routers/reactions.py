@@ -11,7 +11,7 @@ from app.services.access_model import can_view_channel
 from app.response import success_response
 
 router = APIRouter(prefix="/v1/reactions", tags=["Reactions"])
-Emoji = Literal['👍','❤️','😂','🎉','👀','✅','🙏','🚀']
+Emoji = Literal['👍','❤️','😂','🎉','👀','✅','🙏','🚀','❌']
 
 class QueryInput(BaseModel):
     ids: list[str] = Field(max_length=200)

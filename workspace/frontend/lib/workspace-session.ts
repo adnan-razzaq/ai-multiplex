@@ -19,6 +19,8 @@ export interface WorkspaceSession {
   displayName: string | null;
   /** Unix seconds. */
   expiresAt: number;
+  /** Optional workspace slug for self-hosted sessions to avoid cross-workspace 401s. */
+  workspaceSlug?: string;
 }
 
 /** Exchange a login-handoff custom token for a workspace session (server-side). */

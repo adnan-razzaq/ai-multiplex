@@ -420,12 +420,12 @@ function MembershipHome({
       <header className="sticky top-0 z-10 border-b-2 border-black bg-white/85 backdrop-blur-sm">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <a
-            href="https://openagents.org"
+            href="/"
             className="flex items-center gap-2.5 rounded-md transition-transform hover:-translate-y-0.5 focus:outline-none"
             title={t('dashboard.backToHome')}
           >
-            <Image src="/logo-icon.png" alt="OpenAgents" width={26} height={26} />
-            <span className="text-lg font-extrabold tracking-tight">OpenAgents</span>
+            <Image src="/amp-logo.svg" alt="AI Multiplex" width={26} height={26} />
+            <span className="text-lg font-extrabold tracking-tight">AI Multiplex</span>
           </a>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
@@ -573,7 +573,7 @@ function SignInGate({ signIn }: { signIn: () => Promise<void> }) {
       style={{ background: PAGE_BG }}
     >
       <div className="flex flex-col items-center gap-3">
-        <Image src="/logo-icon.png" alt="OpenAgents" width={44} height={44} />
+        <Image src="/amp-logo.svg" alt="AI Multiplex" width={44} height={44} />
         <h1 className="text-2xl font-black tracking-tight">{t('auth.signInTitle')}</h1>
         <p className="text-neutral-600 text-sm text-center max-w-md">
           {t('auth.signInBody')}

@@ -310,12 +310,69 @@ def create_workspace(
     db.add(workspace)
     db.flush()
 
+    self_hosted_session = None
     if owner:
         db.add(WorkspaceMembership(
             workspace_id=workspace.id,
             user_id=owner.id,
             role="owner",
         ))
+    elif (
+        os.getenv("ALLOW_SELF_HOSTED_TEAM") == "true"
+        and os.getenv("AUTH_MODE", "workspace_token") == "workspace_token"
+        and creator_email
+    ):
+        raw_email = creator_email.strip().lower()
+        if "@" in raw_email:
+            display_name = raw_email.partition("@")[0]
+            local_user = db.execute(
+                select(User).where(func.lower(User.email) == raw_email)
+            ).scalar_one_or_none()
+            if local_user is None:
+                local_user = User(email=raw_email, display_name=display_name)
+                db.add(local_user)
+                db.flush()
+            elif not local_user.display_name:
+                local_user.display_name = display_name
+            existing_membership = db.execute(
+                select(WorkspaceMembership).where(
+                    WorkspaceMembership.workspace_id == workspace.id,
+                    WorkspaceMembership.user_id == local_user.id,
+                )
+            ).scalar_one_or_none()
+            if existing_membership is None:
+                db.add(WorkspaceMembership(
+                    workspace_id=workspace.id,
+                    user_id=local_user.id,
+                    role="owner",
+                ))
+            existing_collab = db.execute(
+                select(WorkspaceCollaborator).where(
+                    WorkspaceCollaborator.workspace_id == workspace.id,
+                    func.lower(WorkspaceCollaborator.email) == raw_email,
+                )
+            ).scalar_one_or_none()
+            if existing_collab is None:
+                db.add(WorkspaceCollaborator(
+                    workspace_id=workspace.id,
+                    email=raw_email,
+                    display_name=local_user.display_name or display_name,
+                    role="owner",
+                ))
+            from app.firebase_auth import mint_workspace_session, workspace_session_enabled
+            if workspace_session_enabled():
+                sess_tok, sess_exp = mint_workspace_session({
+                    "email": local_user.email,
+                    "name": local_user.display_name or display_name,
+                    "uid": f"local:{local_user.id}",
+                })
+                self_hosted_session = {
+                    "token": sess_tok,
+                    "expiresAt": sess_exp,
+                    "email": local_user.email,
+                    "displayName": local_user.display_name or display_name,
+                    "workspaceSlug": workspace.slug,
+                }
 
     # Optionally add the creating agent as master member
     if body.agent_name:
@@ -373,6 +430,7 @@ def create_workspace(
         "name": workspace.name,
         "token": token,
         "channel": _format_channel(channel, db) if channel else None,
+        **({"session": self_hosted_session} if self_hosted_session else {}),
     })
 
 
@@ -3003,7 +3061,16 @@ def create_pairing_code(
     if not workspace or workspace.status == "deleted":
         return json_response(ResponseCode.NOT_FOUND, "Workspace not found")
     creator = resolve_current_user(db, authorization)
-    if not creator or not verify_workspace_access(workspace, None, authorization, db=db, min_role="member"):
+    allow_token_mode = os.getenv("ALLOW_SELF_HOSTED_TEAM") == "true" and os.getenv("AUTH_MODE", "workspace_token") == "workspace_token" and bool(x_workspace_token)
+    if not verify_workspace_access(
+        workspace,
+        x_workspace_token if allow_token_mode else None,
+        authorization,
+        db=db,
+        min_role="member",
+    ):
+        return json_response(ResponseCode.FORBIDDEN, "Sign in as a workspace member to connect your device")
+    if not creator and not allow_token_mode:
         return json_response(ResponseCode.FORBIDDEN, "Sign in as a workspace member to connect your device")
 
     from app.models import NodePairingCode
@@ -3012,11 +3079,11 @@ def create_pairing_code(
     code = generate_pairing_code()
     now = datetime.now(timezone.utc)
     expires = now + PAIRING_TTL
-    creator = resolve_current_user(db, authorization)
+    created_by = creator.email if creator else (workspace.creator_email or "selfhosted@local")
     db.add(NodePairingCode(
         code=code,
         workspace_id=workspace.id,
-        created_by=creator.email if creator else None,
+        created_by=created_by,
         expires_at=expires,
     ))
     db.commit()
@@ -3036,6 +3103,7 @@ def get_pairing_code_status(
     workspace_id: str,
     code: str,
     db: Session = Depends(get_db),
+    x_workspace_token: Optional[str] = Header(None),
     authorization: Optional[str] = Header(None),
 ):
     """Whether a pairing code has been redeemed, and by which device.
@@ -3051,7 +3119,16 @@ def get_pairing_code_status(
     if not workspace or workspace.status == "deleted":
         return json_response(ResponseCode.NOT_FOUND, "Workspace not found")
     user = resolve_current_user(db, authorization)
-    if not user or not verify_workspace_access(workspace, None, authorization, db=db, min_role="member"):
+    allow_token_mode = os.getenv("ALLOW_SELF_HOSTED_TEAM") == "true" and os.getenv("AUTH_MODE", "workspace_token") == "workspace_token" and bool(x_workspace_token)
+    if not verify_workspace_access(
+        workspace,
+        x_workspace_token if allow_token_mode else None,
+        authorization,
+        db=db,
+        min_role="member",
+    ):
+        return json_response(ResponseCode.FORBIDDEN, "Sign in as a workspace member")
+    if not user and not allow_token_mode:
         return json_response(ResponseCode.FORBIDDEN, "Sign in as a workspace member")
 
     from app.models import NodePairingCode
@@ -3065,7 +3142,9 @@ def get_pairing_code_status(
     ).scalar_one_or_none()
     # Someone else's code reads as unknown rather than forbidden: whether a
     # code exists is not theirs to learn.
-    if not pc or (pc.created_by or "").lower() != user.email.strip().lower():
+    if not pc:
+        return json_response(ResponseCode.NOT_FOUND, "Pairing code not found")
+    if user and (pc.created_by or "").lower() != user.email.strip().lower():
         return json_response(ResponseCode.NOT_FOUND, "Pairing code not found")
 
     expires = _aware(pc.expires_at)
